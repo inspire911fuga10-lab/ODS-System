@@ -1,0 +1,55 @@
+{
+  "name": "ODS local smoke test",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "ods-smoke-v1",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ods-smoke-v1",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson"
+      }
+    },
+    {
+      "id": "validate",
+      "name": "Validate and echo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body; if (!body || body.operation !== 'smoke' || !/^[a-f0-9]{32}$/.test(body.job_id)) { throw new Error('Invalid request'); } return [{json:{status:'ok',job_id:body.job_id}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate and echo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "active": false,
+  "id": "ODSsmokeCI202612"
+}
