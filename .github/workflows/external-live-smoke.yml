@@ -3,7 +3,7 @@ on:
   push:
     paths:
       - '.github/workflows/external-live-smoke.yml'
-      - 'n8n_ci_smoke.json'
+      - 'n8n_ci_smoke_v2.json'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ollama:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[n8n-only]') == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -46,15 +47,19 @@ jobs:
           set -euo pipefail
           image=docker.n8n.io/n8nio/n8n
           docker volume create ods-n8n-data
-          docker run --rm -v ods-n8n-data:/home/node/.n8n -v "$PWD/n8n_ci_smoke.json:/tmp/workflow.json:ro" "$image" import:workflow --input=/tmp/workflow.json
+          docker run --rm -v ods-n8n-data:/home/node/.n8n -v "$PWD/n8n_ci_smoke_v2.json:/tmp/workflow.json:ro" "$image" import:workflow --input=/tmp/workflow.json
           docker run --rm -v ods-n8n-data:/home/node/.n8n "$image" publish:workflow --id=ODSsmokeCI202612
           docker run -d --name ods-n8n -v ods-n8n-data:/home/node/.n8n -e N8N_DIAGNOSTICS_ENABLED=false -e N8N_VERSION_NOTIFICATIONS_ENABLED=false -e N8N_HOST=localhost -p 127.0.0.1:5678:5678 "$image"
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5678/healthz; then break; fi
+            if curl -fsS http://127.0.0.1:5678/healthz/readiness; then break; fi
             sleep 2
           done
           python3 ods_external.py n8n health
-          python3 ods_external.py n8n smoke
+          sleep 5
+          if ! python3 ods_external.py n8n smoke; then
+            docker logs --tail 100 ods-n8n
+            exit 2
+          fi
       - name: Cleanup
         if: always()
         run: |
