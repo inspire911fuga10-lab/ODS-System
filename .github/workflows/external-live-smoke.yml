@@ -1,0 +1,62 @@
+name: External live smoke (public synthetic data)
+on:
+  push:
+    paths:
+      - '.github/workflows/external-live-smoke.yml'
+      - 'n8n_ci_smoke.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: external-live-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ollama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run Ollama locally and check actual generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name ods-ollama -e OLLAMA_NO_CLOUD=1 -p 127.0.0.1:11434:11434 ollama/ollama:latest
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags; then break; fi
+            sleep 2
+          done
+          python3 ods_external.py ollama health
+          docker exec ods-ollama ollama pull smollm2:135m
+          printf '%s' 'Reply with one short greeting.' | python3 ods_external.py ollama generate --model smollm2:135m
+      - name: Cleanup
+        if: always()
+        run: docker rm -f ods-ollama || true
+  n8n:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Import and publish disposable synthetic workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=docker.n8n.io/n8nio/n8n
+          docker volume create ods-n8n-data
+          docker run --rm -v ods-n8n-data:/home/node/.n8n -v "$PWD/n8n_ci_smoke.json:/tmp/workflow.json:ro" "$image" import:workflow --input=/tmp/workflow.json
+          docker run --rm -v ods-n8n-data:/home/node/.n8n "$image" publish:workflow --id=ODSsmokeCI202612
+          docker run -d --name ods-n8n -v ods-n8n-data:/home/node/.n8n -e N8N_DIAGNOSTICS_ENABLED=false -e N8N_VERSION_NOTIFICATIONS_ENABLED=false -e N8N_HOST=localhost -p 127.0.0.1:5678:5678 "$image"
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:5678/healthz; then break; fi
+            sleep 2
+          done
+          python3 ods_external.py n8n health
+          python3 ods_external.py n8n smoke
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f ods-n8n || true
+          docker volume rm ods-n8n-data || true
