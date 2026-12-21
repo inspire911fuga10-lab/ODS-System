@@ -1,0 +1,20 @@
+name: External adapter tests
+on:
+  push:
+    paths:
+      - 'ods_external.py'
+      - 'test_external.py'
+      - '.github/workflows/external-adapter-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: external-adapter-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v test_external
