@@ -44,5 +44,16 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(execute("n8n","generate")["status"],"failed")
     def test_remote_model_metadata(self):
         self.assertEqual(execute("ollama","generate","local","x",call=lambda *a,**k:{"models":[{"name":"local","digest":"a","size":1,"remote_host":"cloud"}]})["status"],"failed")
+    def test_n8n_separate_synthetic_requests(self):
+        seen=[]
+        def handler(port,path,payload,**kwargs):
+            seen.append(payload["job_id"])
+            return {"status":"ok","job_id":payload["job_id"]}
+        first=execute("n8n","smoke",call=handler)
+        second=execute("n8n","smoke",call=handler)
+        self.assertEqual(first["status"],"completed")
+        self.assertEqual(second["status"],"completed")
+        self.assertEqual(len(seen),2)
+        self.assertNotEqual(seen[0],seen[1])
 if __name__=="__main__":
     unittest.main()
